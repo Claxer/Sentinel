@@ -1,4 +1,3 @@
-
 import tkinter as tk
 from tkinter import ttk, messagebox
 import customtkinter as ctk
@@ -982,18 +981,30 @@ class SentinelApp(ctk.CTk):
         try:
             result = self.process_manager.terminate_process(int(pid))
 
-            if result is False:
-                messagebox.showerror(
-                    "Termination Failed",
-                    f"Could not terminate {process_name}.",
+            if isinstance(result, dict) and result.get("success") is True:
+                messagebox.showinfo(
+                    "Process Manager",
+                    result.get(
+                        "message",
+                        f"{process_name} (PID {pid}) was terminated."
+                    ),
                     parent=self
                 )
             else:
-                messagebox.showinfo(
-                    "Process Manager",
+                error_message = (
+                    result.get(
+                        "message",
+                        "Unknown termination error."
+                    )
+                    if isinstance(result, dict)
+                    else "The process manager returned an invalid response."
+                )
+
+                messagebox.showerror(
+                    "Termination Failed",
                     (
-                        f"Termination request sent for "
-                        f"{process_name} (PID {pid})."
+                        f"Could not terminate {process_name} "
+                        f"(PID {pid}).\n\n{error_message}"
                     ),
                     parent=self
                 )
