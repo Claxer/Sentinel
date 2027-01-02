@@ -1083,7 +1083,8 @@ class SentinelApp(ctk.CTk):
     def show_settings(self):
         page = SettingsPage(
             self.content_frame,
-            settings_manager=self.settings_manager
+            settings_manager=self.settings_manager,
+            on_settings_changed=self.apply_settings
         )
 
         page.grid(
