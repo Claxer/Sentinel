@@ -1,18 +1,25 @@
-import csv
+﻿import csv
 from datetime import datetime
 
 
 class ReportManager:
     def __init__(self):
+        self.report_time = None
+
+    def _get_report_time(self):
+        """Return a fresh timestamp for each exported report."""
         self.report_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        return self.report_time
 
     def export_system_report(self, file_path, metrics):
         """Export current system metrics to a CSV file."""
+        report_time = self._get_report_time()
+
         with open(file_path, "w", newline="", encoding="utf-8-sig") as file:
             writer = csv.writer(file)
 
             writer.writerow(["SENTINEL SYSTEM REPORT"])
-            writer.writerow(["Report Generated", self.report_time])
+            writer.writerow(["Report Generated", report_time])
             writer.writerow([])
             writer.writerow(["Metric", "Value"])
 
@@ -24,11 +31,13 @@ class ReportManager:
 
     def export_process_report(self, file_path, processes):
         """Export the current process list to a CSV file."""
+        report_time = self._get_report_time()
+
         with open(file_path, "w", newline="", encoding="utf-8-sig") as file:
             writer = csv.writer(file)
 
             writer.writerow(["SENTINEL PROCESS REPORT"])
-            writer.writerow(["Report Generated", self.report_time])
+            writer.writerow(["Report Generated", report_time])
             writer.writerow([])
 
             if processes:
@@ -45,31 +54,41 @@ class ReportManager:
 
         return file_path
 
-    def export_alert_report(self, file_path, alerts):
+
+    def export_alert_report(self, file_path, alerts, status="Recorded"):
         """Export active alerts or alert history to a CSV file."""
+        report_time = self._get_report_time()
+
         with open(file_path, "w", newline="", encoding="utf-8-sig") as file:
             writer = csv.writer(file)
 
             writer.writerow(["SENTINEL ALERT REPORT"])
-            writer.writerow(["Report Generated", self.report_time])
+            writer.writerow(["Report Generated", report_time])
             writer.writerow([])
 
             fields = [
-                "timestamp",
-                "title",
-                "description",
-                "severity",
-                "value",
-                "limit",
-                "status"
+                "Timestamp",
+                "Metric",
+                "Title",
+                "Description",
+                "Severity",
+                "Value",
+                "Threshold",
+                "Status"
             ]
 
             writer.writerow(fields)
 
             for alert in alerts:
                 writer.writerow([
-                    alert.get(field, "")
-                    for field in fields
+                    alert.get("timestamp", ""),
+                    alert.get("metric", ""),
+                    alert.get("name", alert.get("title", "")),
+                    alert.get("message", alert.get("description", "")),
+                    alert.get("severity", ""),
+                    alert.get("value", ""),
+                    alert.get("threshold", alert.get("limit", "")),
+                    status
                 ])
 
         return file_path

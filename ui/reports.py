@@ -171,8 +171,8 @@ class ReportsPage(ctk.CTkFrame):
             self,
             text=(
                 "Reports are exported as CSV files that can be opened "
-                "in spreadsheet applications. Alert history is currently "
-                "stored in memory and is not retained after Sentinel closes."
+                "in spreadsheet applications. Alert history is saved locally "
+                "and retained between Sentinel sessions."
             ),
             font=ctk.CTkFont(size=11),
             text_color="#777777",
@@ -288,7 +288,11 @@ class ReportsPage(ctk.CTkFrame):
             self.export_file(
                 "Save Active Alerts Report",
                 filename,
-                self.report_manager.export_alert_report,
+                lambda file_path, data: self.report_manager.export_alert_report(
+                    file_path,
+                    data,
+                    status="Active"
+                ),
                 alerts
             )
 
@@ -312,7 +316,11 @@ class ReportsPage(ctk.CTkFrame):
             self.export_file(
                 "Save Alert History Report",
                 filename,
-                self.report_manager.export_alert_report,
+                lambda file_path, data: self.report_manager.export_alert_report(
+                    file_path,
+                    data,
+                    status="Historical"
+                ),
                 alerts
             )
 
