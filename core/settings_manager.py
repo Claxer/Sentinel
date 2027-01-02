@@ -1,4 +1,6 @@
 import json
+import os
+import tempfile
 from pathlib import Path
 
 
@@ -22,15 +24,22 @@ class SettingsManager:
     def load_settings(self):
         """Load saved settings or create defaults when necessary."""
         if not self.settings_file.exists():
+            self.settings = self.default_settings.copy()
             self.save_settings()
             return self.get_settings()
 
         try:
-            with open(self.settings_file, "r", encoding="utf-8") as file:
+            with open(
+                self.settings_file,
+                "r",
+                encoding="utf-8"
+            ) as file:
                 saved_settings = json.load(file)
 
             if not isinstance(saved_settings, dict):
-                raise ValueError("Settings file must contain a JSON object.")
+                raise ValueError(
+                    "Settings file must contain a JSON object."
+                )
 
             updated_settings = self.default_settings.copy()
 
@@ -40,33 +49,80 @@ class SettingsManager:
 
             self.settings = self._validate_settings(updated_settings)
 
-        except (OSError, json.JSONDecodeError, ValueError, TypeError):
+        except (
+            OSError,
+            json.JSONDecodeError,
+            ValueError,
+            TypeError,
+            OverflowError
+        ) as error:
+            print(f"Unable to load Sentinel settings: {error}")
+
             self.settings = self.default_settings.copy()
             self.save_settings()
 
         return self.get_settings()
 
     def save_settings(self):
-        """Save the current settings to the JSON configuration file."""
-        try:
-            self.settings = self._validate_settings(self.settings)
+        """Save settings using an atomic file replacement."""
+        temporary_file = None
 
-            with open(
-                self.settings_file,
-                "w",
-                encoding="utf-8"
+        try:
+            validated_settings = self._validate_settings(
+                self.settings
+            )
+
+            self.settings_file.parent.mkdir(
+                parents=True,
+                exist_ok=True
+            )
+
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=self.settings_file.parent,
+                prefix=".settings_",
+                suffix=".tmp",
+                delete=False
             ) as file:
+                temporary_file = Path(file.name)
+
                 json.dump(
-                    self.settings,
+                    validated_settings,
                     file,
                     indent=4
                 )
 
+                file.flush()
+                os.fsync(file.fileno())
+
+            os.replace(
+                temporary_file,
+                self.settings_file
+            )
+
+            temporary_file = None
+            self.settings = validated_settings
+
             return True
 
-        except (OSError, ValueError, TypeError) as error:
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            OverflowError
+        ) as error:
             print(f"Unable to save Sentinel settings: {error}")
             return False
+
+        finally:
+            if temporary_file is not None:
+                try:
+                    temporary_file.unlink(missing_ok=True)
+                except OSError as error:
+                    print(
+                        f"Unable to remove temporary settings file: {error}"
+                    )
 
     def get_settings(self):
         """Return a copy of all current settings."""
@@ -93,7 +149,7 @@ class SettingsManager:
             updated_settings = self._validate_settings(
                 updated_settings
             )
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             return False
 
         previous_settings = self.settings.copy()
@@ -118,18 +174,32 @@ class SettingsManager:
 
     def _validate_settings(self, settings):
         """Check that thresholds and refresh intervals are valid."""
+        if not isinstance(settings, dict):
+            raise ValueError("Settings must be a dictionary.")
+
         validated = self.default_settings.copy()
 
         for key in validated:
             value = settings.get(key, validated[key])
 
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
+            if isinstance(value, bool) or not isinstance(
+                value,
+                (int, float)
+            ):
                 raise ValueError(f"{key} must be a number.")
 
-            if not float(value).is_integer():
-                raise ValueError(f"{key} must be a whole number.")
+            try:
+                if not float(value).is_integer():
+                    raise ValueError(
+                        f"{key} must be a whole number."
+                    )
 
-            value = int(value)
+                value = int(value)
+
+            except (OverflowError, ValueError):
+                raise ValueError(
+                    f"{key} must be a valid whole number."
+                )
 
             if key in ("cpu_limit", "ram_limit", "disk_limit"):
                 if not 1 <= value <= 100:

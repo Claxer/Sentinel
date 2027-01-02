@@ -5,7 +5,12 @@ from core.settings_manager import SettingsManager
 
 
 class SettingsPage(ctk.CTkFrame):
-    def __init__(self, parent, settings_manager=None):
+    def __init__(
+        self,
+        parent,
+        settings_manager=None,
+        on_settings_changed=None
+    ):
         super().__init__(parent, fg_color="#111111")
 
         self.settings_manager = (
@@ -14,6 +19,7 @@ class SettingsPage(ctk.CTkFrame):
             else SettingsManager()
         )
 
+        self.on_settings_changed = on_settings_changed
         self.setting_variables = {}
 
         self.create_interface()
@@ -85,7 +91,6 @@ class SettingsPage(ctk.CTkFrame):
         )
         self.grid_rowconfigure(2, weight=1)
 
-        # Resource alert settings
         self.create_section(
             settings_container,
             row=0,
@@ -122,7 +127,6 @@ class SettingsPage(ctk.CTkFrame):
             ]
         )
 
-        # Monitoring intervals
         self.create_section(
             settings_container,
             row=1,
@@ -151,7 +155,6 @@ class SettingsPage(ctk.CTkFrame):
             ]
         )
 
-        # Bottom actions
         actions = ctk.CTkFrame(
             self,
             fg_color="transparent"
@@ -333,7 +336,7 @@ class SettingsPage(ctk.CTkFrame):
             )
 
     # =========================
-    # LOAD SETTINGS
+    # SETTINGS HELPERS
     # =========================
 
     def load_current_settings(self):
@@ -341,6 +344,19 @@ class SettingsPage(ctk.CTkFrame):
 
         for key, variable in self.setting_variables.items():
             variable.set(str(settings.get(key, "")))
+
+    def notify_settings_changed(self):
+        """Notify the main application after settings are saved."""
+        if self.on_settings_changed is None:
+            return True
+
+        try:
+            self.on_settings_changed()
+            return True
+
+        except Exception as error:
+            print(f"Unable to apply updated Sentinel settings: {error}")
+            return False
 
     # =========================
     # SAVE SETTINGS
@@ -351,11 +367,12 @@ class SettingsPage(ctk.CTkFrame):
 
         for key, variable in self.setting_variables.items():
             raw_value = variable.get().strip()
+            readable_name = key.replace("_", " ").title()
 
             try:
                 if not raw_value:
                     raise ValueError(
-                        f"{key.replace('_', ' ').title()} cannot be empty."
+                        f"{readable_name} cannot be empty."
                     )
 
                 new_settings[key] = int(raw_value)
@@ -364,44 +381,60 @@ class SettingsPage(ctk.CTkFrame):
                 messagebox.showerror(
                     "Invalid Setting",
                     (
-                        f"Please enter a whole number for "
-                        f"{key.replace('_', ' ').title()}."
+                        f"Please enter a valid whole number for "
+                        f"{readable_name}."
                     ),
                     parent=self
                 )
                 return
 
-        if self.settings_manager.update_settings(new_settings):
+        if not self.settings_manager.update_settings(new_settings):
             self.status_label.configure(
-                text="Settings saved successfully.",
-                text_color="#8BCF9B"
-            )
-
-            messagebox.showinfo(
-                "Settings Saved",
-                (
-                    "Your settings have been saved.\n\n"
-                    "Changes to monitoring intervals and alert "
-                    "thresholds take effect after they are connected "
-                    "to the corresponding monitoring components."
-                ),
-                parent=self
-            )
-
-            self.load_current_settings()
-
-        else:
-            self.status_label.configure(
-                text="Settings could not be saved. Check the values and file permissions.",
+                text="Settings could not be saved. Check the allowed ranges and file permissions.",
                 text_color="#FF7777"
             )
 
             messagebox.showerror(
                 "Save Failed",
                 (
-                    "Sentinel could not save your settings. "
-                    "Check that all values are within the allowed ranges "
-                    "and that the project folder is writable."
+                    "Sentinel could not save your settings.\n\n"
+                    "Check that all values are within their allowed "
+                    "ranges and that the project folder is writable."
+                ),
+                parent=self
+            )
+            return
+
+        applied = self.notify_settings_changed()
+
+        self.status_label.configure(
+            text=(
+                "Settings saved and applied successfully."
+                if applied
+                else "Settings saved, but some changes could not be applied."
+            ),
+            text_color="#8BCF9B" if applied else "#E6B85C"
+        )
+
+        self.load_current_settings()
+
+        if applied:
+            messagebox.showinfo(
+                "Settings Saved",
+                (
+                    "Your settings have been saved successfully.\n\n"
+                    "Alert thresholds have been updated immediately. "
+                    "Monitoring intervals use the updated saved values."
+                ),
+                parent=self
+            )
+        else:
+            messagebox.showwarning(
+                "Settings Partially Applied",
+                (
+                    "Your settings were saved, but the application "
+                    "could not apply all changes immediately.\n\n"
+                    "Restart Sentinel if necessary."
                 ),
                 parent=self
             )
@@ -427,21 +460,7 @@ class SettingsPage(ctk.CTkFrame):
         if not confirmed:
             return
 
-        if self.settings_manager.reset_settings():
-            self.load_current_settings()
-
-            self.status_label.configure(
-                text="Default settings restored and saved.",
-                text_color="#8BCF9B"
-            )
-
-            messagebox.showinfo(
-                "Settings Reset",
-                "Sentinel's default settings have been restored.",
-                parent=self
-            )
-
-        else:
+        if not self.settings_manager.reset_settings():
             self.status_label.configure(
                 text="Could not reset settings.",
                 text_color="#FF7777"
@@ -450,5 +469,39 @@ class SettingsPage(ctk.CTkFrame):
             messagebox.showerror(
                 "Reset Failed",
                 "Sentinel could not save the default settings.",
+                parent=self
+            )
+            return
+
+        applied = self.notify_settings_changed()
+
+        self.load_current_settings()
+
+        self.status_label.configure(
+            text=(
+                "Default settings restored and applied."
+                if applied
+                else "Defaults saved, but some changes could not be applied."
+            ),
+            text_color="#8BCF9B" if applied else "#E6B85C"
+        )
+
+        if applied:
+            messagebox.showinfo(
+                "Settings Reset",
+                (
+                    "Sentinel's default settings have been restored "
+                    "and applied successfully."
+                ),
+                parent=self
+            )
+        else:
+            messagebox.showwarning(
+                "Settings Partially Reset",
+                (
+                    "Default settings were saved, but the application "
+                    "could not apply all changes immediately.\n\n"
+                    "Restart Sentinel if necessary."
+                ),
                 parent=self
             )
